@@ -23,14 +23,14 @@ Windows 可在 `android` 目錄執行 `gradlew.bat assembleDebug`。
 2. 點「清除診斷紀錄」。
 3. 執行「轉 JPG」或「壓縮 PDF」。
 4. 執行期間完全不要觸碰螢幕，等工作完成。
-5. 打開工具選單，點「匯出診斷報告」，保存 JSON。
+5. 打開工具選單，點「匯出診斷報告」。Android版會寫入 `文件/PDFmini/Diagnostics/`；瀏覽器版會下載 JSON。
 
 ### B. 持續滑動組
 
 1. 再次打開工具選單，點「清除診斷紀錄」。
 2. 用完全相同的 PDF、頁數／解析度再次執行相同工作。
 3. 工作期間在螢幕上持續滑動（可在工具選單區域滑動），直到完成。
-4. 匯出第二份 JSON。
+4. 匯出第二份 JSON（Android版位於 `文件/PDFmini/Diagnostics/`）。
 
 請將 A、B 兩份 JSON 一起提供。比較時主要看 `events` 中各階段的 `ms`，以及 `touchAtStart` / `touch` 的 `msSinceMove`。
 

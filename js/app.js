@@ -74,13 +74,32 @@ function diagnosticEnvironment() {
     canvasToBlobSupported: !!HTMLCanvasElement.prototype.toBlob,
   };
 }
-function downloadDiagnostics() {
+async function downloadDiagnostics() {
   const report = { ...diagnostics, exportedAt: new Date().toISOString(), environment: diagnosticEnvironment(),
     touchSummary: { ...diagnostics.touch }, eventCount: diagnostics.events.length };
-  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+  const json = JSON.stringify(report, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const fileName = `pdf-mini-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  if (native) {
+    try {
+      await native.Filesystem.requestPermissions().catch(() => {});
+      const data = btoa(unescape(encodeURIComponent(json)));
+      await native.Filesystem.writeFile({
+        path: `PDFmini/Diagnostics/${fileName}`,
+        data,
+        directory: 'DOCUMENTS',
+        recursive: true,
+      });
+      say(`診斷報告已匯出到 文件/PDFmini/Diagnostics（${diagnostics.events.length} 筆階段紀錄）`);
+      return;
+    } catch (e) {
+      say(`診斷報告原生匯出失敗：${e.message}`);
+      return;
+    }
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a'); a.href = url;
-  a.download = `pdf-mini-diagnostics-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  a.download = fileName;
   a.click(); setTimeout(() => URL.revokeObjectURL(url), 15000);
   say(`診斷報告已匯出（${diagnostics.events.length} 筆階段紀錄）`);
 }

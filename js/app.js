@@ -11,7 +11,7 @@ const say = (t) => {
   if (t) statusTimer = setTimeout(() => { $('status').hidden = true; }, 5000);
 };
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
-let doc, task, name, size, shared = [], busy = false;
+let doc, task, name, size, shared = [], currentPdfBytes, currentPdfName, busy = false;
 let processingWakeLock = null;
 
 async function keepScreenAwake() {
@@ -58,9 +58,11 @@ $('menuBackdrop').onclick = closeMenu;
 async function open(data, fileName) {
   if (busy) return say('處理中，完成後請再開一次檔案。');
   await task?.destroy();
-  doc = null; shared = []; near.disconnect(); $('pages').replaceChildren(); $('share').hidden = true; $('pwform').hidden = true;
+  doc = null; shared = []; near.disconnect(); $('pages').replaceChildren(); $('pwform').hidden = true;
   setZoom(1);
   lock(false);
+  currentPdfBytes = new Uint8Array(data);
+  currentPdfName = fileName;
   name = fileName.replace(/\.pdf$/i, ''); size = data.length;
   $('title').textContent = fileName;
   $('title').title = fileName;
@@ -230,12 +232,11 @@ async function save(blob, path) {
 }
 
 async function run(job) {
-  lock(true); shared = []; $('share').hidden = true;
+  lock(true); shared = [];
   try {
     await keepScreenAwake();
     if (native) await native.Filesystem.requestPermissions().catch(() => {});
     await job(new Date().toISOString().replace(/\D/g, '').slice(4, 14));
-    $('share').hidden = !shared.length;
   } catch (e) {
     say('失敗：' + e.message);
   } finally {
@@ -317,7 +318,60 @@ $('shrink').onclick = () => run(async (stamp) => {
   say(`${result}\n${native ? '已存到 文件/PDFmini/' + file : '已下載'}\n新檔沒有密碼。`);
 });
 
-$('share').onclick = () => native.Share.share({ files: shared }).catch(() => {});
+$('save').onclick = async () => {
+  if (!currentPdfBytes) return say('尚未開啟 PDF');
+  const blob = new Blob([currentPdfBytes], { type: 'application/pdf' });
+  if (!native) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = currentPdfName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    say('已下載目前的 PDF');
+    return;
+  }
+  try {
+    await native.Filesystem.requestPermissions().catch(() => {});
+    await native.Filesystem.writeFile({
+      path: 'PDFmini/' + currentPdfName,
+      data: await base64(blob),
+      directory: 'DOCUMENTS',
+      recursive: true,
+    });
+    say('已另存到 文件/PDFmini');
+  } catch (e) {
+    say('另存失敗：' + e.message);
+  }
+};
+
+$('share').onclick = async () => {
+  if (!currentPdfBytes) return say('尚未開啟 PDF');
+  const blob = new Blob([currentPdfBytes], { type: 'application/pdf' });
+  if (!native) {
+    const file = new File([blob], currentPdfName, { type: 'application/pdf' });
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+      try { await navigator.share({ files: [file] }); return; } catch (_) {}
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = currentPdfName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return;
+  }
+  try {
+    await native.Filesystem.requestPermissions().catch(() => {});
+    const { uri } = await native.Filesystem.writeFile({
+      path: currentPdfName,
+      data: await base64(blob),
+      directory: 'CACHE',
+      recursive: true,
+    });
+    await native.Share.share({ files: [uri] });
+  } catch (e) {
+    say('分享失敗：' + e.message);
+  }
+};
 
 $('file').onchange = async (e) => {
   const f = e.target.files[0];

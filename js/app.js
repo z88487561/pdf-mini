@@ -3,7 +3,13 @@ import * as pdfjs from '../lib/pdfjs/pdf.min.mjs';
 const dir = (p) => new URL('../lib/pdfjs/' + p, import.meta.url).href;
 pdfjs.GlobalWorkerOptions.workerSrc = dir('pdf.worker.min.mjs');
 const $ = (id) => document.getElementById(id);
-const say = (t) => { $('status').textContent = t; };
+let statusTimer;
+const say = (t) => {
+  $('status').textContent = t;
+  $('status').hidden = !t;
+  clearTimeout(statusTimer);
+  if (t) statusTimer = setTimeout(() => { $('status').hidden = true; }, 5000);
+};
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
 let doc, task, name, size, shared = [], busy = false;
 
@@ -13,12 +19,34 @@ function lock(on) {
   $('zip').disabled = $('shrink').disabled = on || !doc;
 }
 
+function openPicker() {
+  if (!busy) $('file').click();
+}
+$('openBtn').onclick = openPicker;
+$('openIcon').onclick = openPicker;
+
+const closeMenu = () => {
+  $('toolsMenu').classList.remove('open');
+  $('menuBackdrop').classList.remove('open');
+  $('toolsMenu').setAttribute('aria-hidden', 'true');
+};
+$('menuBtn').onclick = () => {
+  $('toolsMenu').classList.toggle('open');
+  $('menuBackdrop').classList.toggle('open');
+  $('toolsMenu').setAttribute('aria-hidden', $('toolsMenu').classList.contains('open') ? 'false' : 'true');
+};
+$('menuBackdrop').onclick = closeMenu;
+
 async function open(data, fileName) {
   if (busy) return say('處理中，完成後請再開一次檔案。');
   await task?.destroy();
   doc = null; shared = []; near.disconnect(); $('pages').replaceChildren(); $('share').hidden = true; $('pwform').hidden = true;
+  setZoom(1);
   lock(false);
   name = fileName.replace(/\.pdf$/i, ''); size = data.length;
+  $('title').textContent = fileName;
+  $('meta').textContent = '開啟中…';
+  $('empty').hidden = true;
   say('開啟中…');
   const t = task = pdfjs.getDocument({
     data, isEvalSupported: false, cMapUrl: dir('cmaps/'), cMapPacked: true,
@@ -38,9 +66,15 @@ async function open(data, fileName) {
     const d = await t.promise;
     if (t !== task) return;
     doc = d; lock(false); preview();
+    $('meta').textContent = `${doc.numPages} 頁 · ${kb(size)}`;
     say(`${fileName}\n${doc.numPages} 頁，${kb(size)}`);
   } catch (e) {
-    if (t === task) say('無法開啟：' + e.message);
+    if (t === task) {
+      $('empty').hidden = false;
+      $('title').textContent = 'PDF 小工具';
+      $('meta').textContent = '尚未開啟檔案';
+      say('無法開啟：' + e.message);
+    }
   }
 }
 
@@ -73,7 +107,46 @@ function preview() {
     $('pages').append(box);
     near.observe(box);
   }
+  requestAnimationFrame(updateStageHeight);
 }
+
+let zoom = 1;
+function updateStageHeight() {
+  const naturalHeight = $('pages').scrollHeight;
+  $('stage').style.height = Math.ceil(naturalHeight * zoom) + 'px';
+  $('pages').style.transform = `scale(${zoom})`;
+}
+function setZoom(next) {
+  zoom = Math.max(.75, Math.min(4, next));
+  $('pages').style.transform = `scale(${zoom})`;
+  requestAnimationFrame(updateStageHeight);
+}
+
+const pointers = new Map();
+let pinchStartDistance = 0;
+let pinchStartZoom = 1;
+$('viewer').addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchStartDistance = Math.hypot(a.x - b.x, a.y - b.y);
+    pinchStartZoom = zoom;
+  }
+});
+$('viewer').addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    e.preventDefault();
+    const [a, b] = [...pointers.values()];
+    const distance = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchStartDistance) setZoom(pinchStartZoom * distance / pinchStartDistance);
+  }
+}, { passive: false });
+const endPointer = (e) => pointers.delete(e.pointerId);
+$('viewer').addEventListener('pointerup', endPointer);
+$('viewer').addEventListener('pointercancel', endPointer);
+new ResizeObserver(updateStageHeight).observe($('pages'));
 
 const kb = (n) => n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 
@@ -86,11 +159,6 @@ async function render(n, dpi, quality) {
   canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
   const ctx = canvas.getContext('2d');
   await page.render({ canvas, canvasContext: ctx, viewport, background: '#fff' }).promise;
-  if ($('gray').checked) {
-    const img = ctx.getImageData(0, 0, canvas.width, canvas.height), p = img.data;
-    for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2];
-    ctx.putImageData(img, 0, 0);
-  }
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
   canvas.width = canvas.height = 0;
   page.cleanup();

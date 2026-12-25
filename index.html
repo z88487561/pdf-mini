@@ -1,37 +1,100 @@
 <!doctype html>
 <html lang="zh-Hant">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PDF 小工具</title>
 <style>
-:root{color-scheme:light dark;--a:#b3261e}
-body{font:16px system-ui,sans-serif;max-width:30rem;margin:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px 32px}
-h1{font-size:1.3rem}
-button,select,input{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:6px 0;border-radius:8px}
-button{background:var(--a);color:#fff;border:0}
-button:disabled{opacity:.4}
-#pages div{margin:10px 0;background:#fff;box-shadow:0 0 4px #0006}
-#pages canvas{display:block;width:100%}
-#status{white-space:pre-line;word-break:break-all}
+:root{color-scheme:light;--ink:#172033;--muted:#667085;--accent:#d92d20;--accent-dark:#b42318;--surface:#fff;--canvas:#e9edf3}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:16px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--canvas);color:var(--ink);overflow:hidden}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.app{height:100%;display:grid;grid-template-rows:auto 1fr}
+.topbar{height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);border-bottom:1px solid #dde1e7;z-index:20}
+.brand{min-width:0;flex:1}
+.brand strong{display:block;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand span{display:block;font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.icon-btn{width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:var(--ink)}
+.icon-btn:active{background:#edf0f5}
+.icon-btn svg{width:22px;height:22px}
+.open-btn{height:40px;border:0;border-radius:10px;background:var(--accent);color:white;padding:0 13px;font-weight:700}
+.open-btn:disabled{opacity:.45}
+#viewer{position:relative;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;background:var(--canvas)}
+#stage{position:relative;width:100%;min-height:100%}
+#pages{position:absolute;top:0;left:0;width:100%;transform-origin:top center;will-change:transform}
+#pages>div{width:min(92%,760px);margin:14px auto;background:white;box-shadow:0 2px 12px #2630402b;overflow:hidden}
+#pages canvas{display:block;width:100%;height:100%;object-fit:contain}
+.empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--muted);pointer-events:none;padding:24px}
+.empty svg{width:54px;height:54px;margin:0 auto 12px;color:#98a2b3}
+.empty strong{color:var(--ink);font-size:1.05rem}
+#status{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(88vw,560px);padding:8px 12px;border-radius:999px;background:#172033dd;color:white;font-size:.78rem;white-space:pre-line;text-align:center;z-index:30;pointer-events:none}
+#pwform{position:fixed;inset:0;background:#17203366;display:grid;place-items:center;z-index:60;padding:20px}
+#pwform[hidden]{display:none}
+.pw-card{width:min(360px,100%);background:white;border-radius:16px;padding:18px}
+.pw-card input{width:100%;height:44px;border:1px solid #ccd2dc;border-radius:9px;padding:0 12px;margin:10px 0}
+.pw-card button{width:100%;height:44px;border:0;border-radius:9px;background:var(--accent);color:white;font-weight:700}
+.menu-backdrop{position:fixed;inset:0;background:#17203355;z-index:40;opacity:0;pointer-events:none;transition:.2s}
+.menu-backdrop.open{opacity:1;pointer-events:auto}
+.tools-menu{position:fixed;right:10px;top:calc(64px + env(safe-area-inset-top));width:min(340px,calc(100vw - 20px));max-height:calc(100vh - 84px);overflow:auto;background:white;border-radius:14px;box-shadow:0 14px 40px #17203342;z-index:50;padding:14px;transform:translateY(-8px);opacity:0;pointer-events:none;transition:.18s}
+.tools-menu.open{transform:none;opacity:1;pointer-events:auto}
+.tools-menu h2{font-size:.95rem;margin:0 0 10px}
+.tool-section{border-top:1px solid #eaecf0;padding-top:12px;margin-top:12px}
+.tool-section:first-of-type{border-top:0;padding-top:0;margin-top:0}
+.tool-section label{display:block;font-size:.82rem;color:var(--muted);margin-bottom:5px}
+.tool-section select{width:100%;height:44px;border:1px solid #ccd2dc;border-radius:9px;background:white;padding:0 10px}
+.tool-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.tool-actions button{height:44px;border-radius:9px;border:1px solid #ccd2dc;background:white;font-weight:700}
+.tool-actions button.primary{background:var(--accent);border-color:var(--accent);color:white}
+.tool-actions button:disabled{opacity:.45}
+#share[hidden]{display:none}
 </style>
-<h1>PDF 小工具</h1>
-<input id="file" type="file" accept="application/pdf">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <button class="icon-btn" id="openIcon" aria-label="開啟 PDF">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+    </button>
+    <div class="brand"><strong id="title">PDF 小工具</strong><span id="meta">尚未開啟檔案</span></div>
+    <button class="open-btn" id="openBtn">開啟 PDF</button>
+    <button class="icon-btn" id="menuBtn" aria-label="工具選單">
+      <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+    </button>
+  </header>
+  <main id="viewer">
+    <div id="stage"><div id="pages"></div></div>
+    <div class="empty" id="empty">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+      <strong>選擇或開啟一份 PDF</strong>
+      <span>也可以從其他 App 分享到這裡</span>
+    </div>
+  </main>
+</div>
+<input id="file" type="file" accept="application/pdf" hidden>
 <form id="pwform" hidden>
-  <input id="pw" type="password" placeholder="PDF 密碼" autocomplete="off">
-  <button>解鎖</button>
+  <div class="pw-card"><strong>這份 PDF 有密碼</strong><input id="pw" type="password" placeholder="PDF 密碼" autocomplete="off"><button>解鎖</button></div>
 </form>
-<label>壓縮程度
-  <select id="level">
-    <option value="150,0.5">150 DPI（檔案較小）</option>
-    <option value="250,0.55">250 DPI（較清楚）</option>
-  </select>
-</label>
-<label><input id="gray" type="checkbox" style="width:auto"> 灰階</label>
-<button id="zip" disabled>逐頁轉 JPG</button>
-<button id="shrink" disabled>壓縮 PDF</button>
-<button id="share" hidden>分享剛才的結果</button>
-<p id="status">選一個 PDF，或從其他 App 開啟。</p>
-<div id="pages"></div>
+<div class="menu-backdrop" id="menuBackdrop"></div>
+<aside class="tools-menu" id="toolsMenu" aria-hidden="true">
+  <h2>PDF 工具</h2>
+  <section class="tool-section">
+    <label for="level">壓縮 DPI</label>
+    <select id="level">
+      <option value="72,0.45">72 DPI（最小）</option>
+      <option value="100,0.48">100 DPI</option>
+      <option value="150,0.5" selected>150 DPI（預設）</option>
+      <option value="200,0.55">200 DPI（較清楚）</option>
+    </select>
+  </section>
+  <div class="tool-actions">
+    <button id="zip">逐頁轉 JPG</button>
+    <button id="shrink" class="primary">壓縮 PDF</button>
+  </div>
+  <div class="tool-actions"><button id="share" hidden>分享結果</button></div>
+</aside>
+<p id="status" hidden></p>
 <script src="lib/pdf-lib.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </html>

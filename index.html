@@ -29,8 +29,6 @@ button{cursor:pointer}
 #pages>div{width:min(92%,760px);margin:14px auto;background:white;box-shadow:0 2px 12px #2630402b;overflow:hidden}
 #pages canvas{display:block;width:100%;height:100%;object-fit:contain}
 .empty{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--muted);pointer-events:none;padding:24px}
-.empty svg{width:54px;height:54px;margin:0 auto 12px;color:#98a2b3}
-.empty strong{color:var(--ink);font-size:1.05rem}
 #status{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(88vw,560px);padding:8px 12px;border-radius:999px;background:#172033dd;color:white;font-size:.78rem;white-space:pre-line;text-align:center;z-index:30;pointer-events:none}
 #pwform{position:fixed;inset:0;background:#17203366;display:grid;place-items:center;z-index:60;padding:20px}
 #pwform[hidden]{display:none}
@@ -50,10 +48,6 @@ button{cursor:pointer}
 .tool-actions button{height:44px;border-radius:9px;border:1px solid #ccd2dc;background:white;font-weight:700}
 .tool-actions button.primary{background:var(--accent);border-color:var(--accent);color:white}
 .tool-actions button:disabled{opacity:.45}
-#share[hidden]{display:none}
-.diag-note{font-size:.76rem;line-height:1.5;color:var(--muted);margin:10px 0 0}
-.tool-actions .diag-btn{font-size:.78rem;font-weight:600}
-.diag-title{font-size:.82rem;font-weight:700;margin:14px 0 4px}
 
 </style>
 </head>
@@ -108,14 +102,6 @@ button{cursor:pointer}
     <button id="save">另存此 PDF</button>
     <button id="share">分享此 PDF</button>
   </div>
-  <section class="tool-section">
-    <div class="diag-title">Android 效能診斷</div>
-    <p class="diag-note">請先匯出／清除舊紀錄，再執行一次轉 JPG 或壓縮。完成後匯出 JSON 診斷報告。報告會記錄各階段耗時、觸控活動時間及裝置環境，不會記錄 PDF 內容。</p>
-    <div class="tool-actions">
-      <button id="diagExport" class="primary diag-btn">匯出診斷報告</button>
-      <button id="diagClear" class="diag-btn">清除診斷紀錄</button>
-    </div>
-  </section>
 </aside>
 <p id="status" hidden></p>
 <script src="lib/pdf-lib.min.js"></script>

@@ -115,13 +115,23 @@ function preview() {
 let zoom = 1;
 function updateStageHeight() {
   const naturalHeight = $('pages').scrollHeight;
+  const naturalWidth = $('viewer').clientWidth;
   $('stage').style.height = Math.ceil(naturalHeight * zoom) + 'px';
+  $('stage').style.width = Math.ceil(naturalWidth * zoom) + 'px';
+  $('pages').style.width = naturalWidth + 'px';
   $('pages').style.transform = `scale(${zoom})`;
 }
-function setZoom(next) {
+function setZoom(next, anchorX, anchorY) {
+  const oldZoom = zoom;
+  const oldAnchorX = anchorX ?? $('viewer').clientWidth / 2;
+  const oldAnchorY = anchorY ?? $('viewer').clientHeight / 2;
+  const contentX = ($('viewer').scrollLeft + oldAnchorX) / oldZoom;
+  const contentY = ($('viewer').scrollTop + oldAnchorY) / oldZoom;
   zoom = Math.max(.75, Math.min(4, next));
   $('pages').style.transform = `scale(${zoom})`;
-  requestAnimationFrame(updateStageHeight);
+  updateStageHeight();
+  $('viewer').scrollLeft = contentX * zoom - oldAnchorX;
+  $('viewer').scrollTop = contentY * zoom - oldAnchorY;
 }
 
 const pointers = new Map();
@@ -142,13 +152,16 @@ $('viewer').addEventListener('pointermove', (e) => {
     e.preventDefault();
     const [a, b] = [...pointers.values()];
     const distance = Math.hypot(a.x - b.x, a.y - b.y);
-    if (pinchStartDistance) setZoom(pinchStartZoom * distance / pinchStartDistance);
+    if (pinchStartDistance) {
+      const rect = $('viewer').getBoundingClientRect();
+      setZoom(pinchStartZoom * distance / pinchStartDistance, (a.x + b.x) / 2 - rect.left, (a.y + b.y) / 2 - rect.top);
+    }
   }
 }, { passive: false });
 const endPointer = (e) => pointers.delete(e.pointerId);
 $('viewer').addEventListener('pointerup', endPointer);
 $('viewer').addEventListener('pointercancel', endPointer);
-new ResizeObserver(updateStageHeight).observe($('pages'));
+new ResizeObserver(() => requestAnimationFrame(updateStageHeight)).observe($('viewer'));
 
 const kb = (n) => n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
 

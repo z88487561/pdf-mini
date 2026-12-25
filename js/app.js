@@ -1,0 +1,152 @@
+import * as pdfjs from '../lib/pdfjs/pdf.min.mjs';
+
+const dir = (p) => new URL('../lib/pdfjs/' + p, import.meta.url).href;
+pdfjs.GlobalWorkerOptions.workerSrc = dir('pdf.worker.min.mjs');
+const $ = (id) => document.getElementById(id);
+const say = (t) => { $('status').textContent = t; };
+const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
+let doc, task, name, size, shared = [], busy = false;
+
+function lock(on) {
+  busy = on;
+  $('file').disabled = on;
+  $('zip').disabled = $('shrink').disabled = on || !doc;
+}
+
+async function open(data, fileName) {
+  if (busy) return say('處理中，完成後請再開一次檔案。');
+  await task?.destroy();
+  doc = null; shared = []; $('share').hidden = true; $('pwform').hidden = true;
+  lock(false);
+  name = fileName.replace(/\.pdf$/i, ''); size = data.length;
+  say('開啟中…');
+  const t = task = pdfjs.getDocument({
+    data, isEvalSupported: false, cMapUrl: dir('cmaps/'), cMapPacked: true,
+    standardFontDataUrl: dir('standard_fonts/'), wasmUrl: dir('wasm/'), iccUrl: dir('iccs/'),
+  });
+  t.onPassword = (submit, reason) => {
+    $('pwform').hidden = false;
+    say(reason === pdfjs.PasswordResponses.INCORRECT_PASSWORD ? '密碼不對，請再試一次。' : '這個檔案有密碼。');
+    $('pwform').onsubmit = (e) => {
+      e.preventDefault();
+      $('pwform').hidden = true;
+      submit($('pw').value);
+      $('pw').value = '';
+    };
+  };
+  try {
+    const d = await t.promise;
+    if (t !== task) return;
+    doc = d; lock(false);
+    say(`${fileName}\n${doc.numPages} 頁，${kb(size)}`);
+  } catch (e) {
+    if (t === task) say('無法開啟：' + e.message);
+  }
+}
+
+const kb = (n) => n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(2) + ' MB';
+
+async function render(n, dpi, quality) {
+  const page = await doc.getPage(n);
+  const pt = page.getViewport({ scale: 1 });
+  const scale = Math.min(dpi / 72, 4000 / Math.max(pt.width, pt.height));
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvas, canvasContext: ctx, viewport, background: '#fff' }).promise;
+  if ($('gray').checked) {
+    const img = ctx.getImageData(0, 0, canvas.width, canvas.height), p = img.data;
+    for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = .299 * p[i] + .587 * p[i + 1] + .114 * p[i + 2];
+    ctx.putImageData(img, 0, 0);
+  }
+  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
+  canvas.width = canvas.height = 0;
+  page.cleanup();
+  if (!blob) throw new Error('頁面太大，轉換失敗');
+  return { blob, width: pt.width, height: pt.height };
+}
+
+const base64 = (blob) => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(',')[1]);
+  r.onerror = () => fail(r.error);
+  r.readAsDataURL(blob);
+});
+
+// App: write to Documents/PDFmini and keep a cache copy for sharing. Browser: download.
+async function save(blob, path) {
+  if (!native) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = path.replaceAll('/', '_'); a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return;
+  }
+  const data = await base64(blob);
+  await native.Filesystem.writeFile({ path: 'PDFmini/' + path, data, directory: 'DOCUMENTS', recursive: true });
+  const { uri } = await native.Filesystem.writeFile({ path, data, directory: 'CACHE', recursive: true });
+  shared.push(uri);
+}
+
+async function run(job) {
+  lock(true); shared = []; $('share').hidden = true;
+  try {
+    if (native) await native.Filesystem.requestPermissions().catch(() => {});
+    await job(new Date().toISOString().replace(/\D/g, '').slice(4, 14));
+    $('share').hidden = !shared.length;
+  } catch (e) {
+    say('失敗：' + e.message);
+  }
+  lock(false);
+}
+
+$('zip').onclick = () => run(async (stamp) => {
+  const folder = `${name}_${stamp}`;
+  for (let i = 1; i <= doc.numPages; i++) {
+    say(`轉換中 ${i} / ${doc.numPages}`);
+    const { blob } = await render(i, 150, .85);
+    await save(blob, `${folder}/${String(i).padStart(3, '0')}.jpg`);
+  }
+  say(native ? `已存到 文件/PDFmini/${folder}` : '已下載');
+});
+
+$('shrink').onclick = () => run(async (stamp) => {
+  const [dpi, q] = $('level').value.split(',').map(Number);
+  const out = await window.PDFLib.PDFDocument.create();
+  for (let i = 1; i <= doc.numPages; i++) {
+    say(`壓縮中 ${i} / ${doc.numPages}`);
+    const { blob, width, height } = await render(i, dpi, q);
+    const img = await out.embedJpg(await blob.arrayBuffer());
+    out.addPage([width, height]).drawImage(img, { x: 0, y: 0, width, height });
+  }
+  const bytes = await out.save();
+  const result = `${kb(size)} → ${kb(bytes.length)}`;
+  if (bytes.length >= size) return say(`${result}\n沒有變小，未儲存。請保留原檔或選更低的程度。`);
+  const file = `${name}_small_${stamp}.pdf`;
+  await save(new Blob([bytes], { type: 'application/pdf' }), file);
+  say(`${result}\n${native ? '已存到 文件/PDFmini/' + file : '已下載'}\n新檔沒有密碼。`);
+});
+
+$('share').onclick = () => native.Share.share({ files: shared }).catch(() => {});
+
+$('file').onchange = async (e) => {
+  const f = e.target.files[0];
+  if (f) open(new Uint8Array(await f.arrayBuffer()), f.name);
+  e.target.value = '';
+};
+
+// PDFs sent by "Open with" or "Share" (OpenedFilePlugin.java).
+async function openUrl({ url } = {}) {
+  if (!url) return;
+  try {
+    const { data } = await native.Filesystem.readFile({ path: url });
+    const last = decodeURIComponent(url).split('/').pop();
+    await open(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), /\.pdf$/i.test(last) ? last : 'shared.pdf');
+  } catch (e) {
+    say('讀不到這個檔案，請先存到手機再開。');
+  }
+}
+if (native) {
+  native.OpenedFile.addListener('openedFile', openUrl);
+  native.OpenedFile.getOpenedFile().then(openUrl);
+}

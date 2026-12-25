@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF 小工具</title>
+<style>
+:root{color-scheme:light dark;--a:#b3261e}
+body{font:16px system-ui,sans-serif;max-width:30rem;margin:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px 32px}
+h1{font-size:1.3rem}
+button,select,input{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:6px 0;border-radius:8px}
+button{background:var(--a);color:#fff;border:0}
+button:disabled{opacity:.4}
+#status{white-space:pre-line;word-break:break-all}
+</style>
+<h1>PDF 小工具</h1>
+<input id="file" type="file" accept="application/pdf">
+<form id="pwform" hidden>
+  <input id="pw" type="password" placeholder="PDF 密碼" autocomplete="off">
+  <button>解鎖</button>
+</form>
+<label>壓縮程度
+  <select id="level">
+    <option value="50,0.3">極限（50 DPI，小字可能模糊）</option>
+    <option value="72,0.4" selected>強（72 DPI）</option>
+    <option value="110,0.55">清楚（110 DPI）</option>
+  </select>
+</label>
+<label><input id="gray" type="checkbox" style="width:auto"> 灰階</label>
+<button id="zip" disabled>逐頁轉 JPG</button>
+<button id="shrink" disabled>壓縮 PDF</button>
+<button id="share" hidden>分享剛才的結果</button>
+<p id="status">選一個 PDF，或從其他 App 開啟。</p>
+<script src="lib/pdf-lib.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</html>

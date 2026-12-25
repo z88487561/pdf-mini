@@ -1,0 +1,22 @@
+node_modules/
+www/
+*.keystore
+*.jks
+keystore.properties
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Android build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+android/app/release/
+
+# Playwright
+test-results/
+playwright-report/

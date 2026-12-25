@@ -1,0 +1,8 @@
+{
+  "appId": "local.k.pdfmini",
+  "appName": "PDF 小工具",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#efece5"
+  }
+}

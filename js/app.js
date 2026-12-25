@@ -12,6 +12,24 @@ const say = (t) => {
 };
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
 let doc, task, name, size, shared = [], busy = false;
+let processingWakeLock = null;
+
+async function keepScreenAwake() {
+  try {
+    if (navigator.wakeLock?.request) processingWakeLock = await navigator.wakeLock.request('screen');
+  } catch (_) {}
+}
+
+async function releaseScreenWakeLock() {
+  try { await processingWakeLock?.release(); } catch (_) {}
+  processingWakeLock = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && busy && !processingWakeLock) keepScreenAwake();
+});
+
+const processingYield = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function lock(on) {
   busy = on;
@@ -212,14 +230,23 @@ async function save(blob, path) {
 
 async function run(job) {
   lock(true); shared = []; $('share').hidden = true;
+  let keepAlive = null;
   try {
+    await keepScreenAwake();
+    keepAlive = setInterval(() => {
+      // Keep Android WebView task scheduling active while a long job runs.
+      void document.hidden;
+    }, 1000);
     if (native) await native.Filesystem.requestPermissions().catch(() => {});
     await job(new Date().toISOString().replace(/\D/g, '').slice(4, 14));
     $('share').hidden = !shared.length;
   } catch (e) {
     say('失敗：' + e.message);
+  } finally {
+    if (keepAlive) clearInterval(keepAlive);
+    await releaseScreenWakeLock();
+    lock(false);
   }
-  lock(false);
 }
 
 $('zipScope').onchange = () => {
@@ -270,8 +297,9 @@ $('zip').onclick = () => run(async (stamp) => {
   for (let index = 0; index < pages.length; index++) {
     const i = pages[index];
     say(`轉換中 ${index + 1} / ${pages.length}`);
-    const { blob } = await render(i, 1.5, .85);
+    const { blob } = await render(i, 1.5, .5);
     await save(blob, `${folder}/${String(i).padStart(3, '0')}.jpg`);
+    await processingYield();
   }
   say(native ? `已存到 文件/PDFmini/${folder}` : '已下載');
 });
@@ -280,9 +308,10 @@ $('shrink').onclick = () => run(async (stamp) => {
   const out = await window.PDFLib.PDFDocument.create();
   for (let i = 1; i <= doc.numPages; i++) {
     say(`壓縮中 ${i} / ${doc.numPages}`);
-    const { blob, width, height } = await render(i, 1.5, .4);
+    const { blob, width, height } = await render(i, 1.5, .5);
     const img = await out.embedJpg(await blob.arrayBuffer());
     out.addPage([width, height]).drawImage(img, { x: 0, y: 0, width, height });
+    await processingYield();
   }
   const bytes = await out.save();
   const result = `${kb(size)} → ${kb(bytes.length)}`;

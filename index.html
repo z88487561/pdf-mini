@@ -12,15 +12,17 @@ body{font:16px/1.4 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-se
 button,input,select{font:inherit}
 button{cursor:pointer}
 .app{height:100%;display:grid;grid-template-rows:auto 1fr}
-.topbar{height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);border-bottom:1px solid #dde1e7;z-index:20}
-.brand{min-width:0;flex:1}
+.topbar{width:100%;height:calc(56px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 12px 0;display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.96);border-bottom:1px solid #dde1e7;z-index:20;overflow:hidden}
+.brand{min-width:0;max-width:100%;flex:1 1 auto;overflow:hidden}
 .brand strong{display:block;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand span{display:block;font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.icon-btn{width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:var(--ink)}
+.icon-btn{width:40px;min-width:40px;height:40px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;color:var(--ink)}
 .icon-btn:active{background:#edf0f5}
 .icon-btn svg{width:22px;height:22px}
-.open-btn{height:40px;border:0;border-radius:10px;background:var(--accent);color:white;padding:0 13px;font-weight:700}
+.open-btn{height:40px;flex:0 0 auto;border:0;border-radius:10px;background:var(--accent);color:white;padding:0 13px;font-weight:700;white-space:nowrap}
 .open-btn:disabled{opacity:.45}
+@media (max-width:420px){.topbar{gap:4px;padding-left:8px;padding-right:8px}.open-btn{display:none}.brand strong{font-size:.92rem}}
+@media (max-width:260px){.icon-btn:first-child{display:none}}
 #viewer{position:relative;overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;background:var(--canvas)}
 #stage{position:relative;width:100%;min-height:100%}
 #pages{position:absolute;top:0;left:0;width:100%;transform-origin:top center;will-change:transform}

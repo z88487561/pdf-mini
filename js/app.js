@@ -45,6 +45,7 @@ async function open(data, fileName) {
   lock(false);
   name = fileName.replace(/\.pdf$/i, ''); size = data.length;
   $('title').textContent = fileName;
+  $('title').title = fileName;
   $('meta').textContent = '開啟中…';
   $('empty').hidden = true;
   say('開啟中…');
@@ -72,6 +73,7 @@ async function open(data, fileName) {
     if (t === task) {
       $('empty').hidden = false;
       $('title').textContent = 'PDF 小工具';
+      $('title').removeAttribute('title');
       $('meta').textContent = '尚未開啟檔案';
       say('無法開啟：' + e.message);
     }

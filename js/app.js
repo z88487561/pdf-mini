@@ -191,7 +191,8 @@ async function render(n, dpi, quality) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
   const ctx = canvas.getContext('2d');
-  await page.render({ canvas, canvasContext: ctx, viewport, background: '#fff' }).promise;
+  // 'print' keeps pdf.js off requestAnimationFrame, which Android slows down when the screen isn't touched.
+  await page.render({ canvas, canvasContext: ctx, viewport, background: '#fff', intent: 'print' }).promise;
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', quality));
   canvas.width = canvas.height = 0;
   page.cleanup();
@@ -230,20 +231,14 @@ async function save(blob, path) {
 
 async function run(job) {
   lock(true); shared = []; $('share').hidden = true;
-  let keepAlive = null;
   try {
     await keepScreenAwake();
-    keepAlive = setInterval(() => {
-      // Keep Android WebView task scheduling active while a long job runs.
-      void document.hidden;
-    }, 1000);
     if (native) await native.Filesystem.requestPermissions().catch(() => {});
     await job(new Date().toISOString().replace(/\D/g, '').slice(4, 14));
     $('share').hidden = !shared.length;
   } catch (e) {
     say('失敗：' + e.message);
   } finally {
-    if (keepAlive) clearInterval(keepAlive);
     await releaseScreenWakeLock();
     lock(false);
   }

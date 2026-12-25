@@ -300,10 +300,11 @@ $('zip').onclick = () => run(async (stamp) => {
 });
 
 $('shrink').onclick = () => run(async (stamp) => {
+  const scale = Number($('shrinkScale').value);
   const out = await window.PDFLib.PDFDocument.create();
   for (let i = 1; i <= doc.numPages; i++) {
     say(`壓縮中 ${i} / ${doc.numPages}`);
-    const { blob, width, height } = await render(i, 1.5, .5);
+    const { blob, width, height } = await render(i, scale, .5);
     const img = await out.embedJpg(await blob.arrayBuffer());
     out.addPage([width, height]).drawImage(img, { x: 0, y: 0, width, height });
     await processingYield();

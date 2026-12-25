@@ -80,8 +80,12 @@ button{cursor:pointer}
 <aside class="tools-menu" id="toolsMenu" aria-hidden="true">
   <h2>PDF 工具</h2>
   <section class="tool-section">
-    <label>壓縮解析度</label>
-    <div style="font-size:.88rem;padding:8px 0">固定 1.5 scale</div>
+    <label for="shrinkScale">壓縮解析度</label>
+    <select id="shrinkScale">
+      <option value="1.1">小（1.1 scale）</option>
+      <option value="1.5" selected>中（1.5 scale，預設）</option>
+      <option value="2">大（2 scale）</option>
+    </select>
   </section>
   <section class="tool-section">
     <label for="zipScope">轉 JPG 範圍</label>

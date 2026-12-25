@@ -51,6 +51,10 @@ button{cursor:pointer}
 .tool-actions button.primary{background:var(--accent);border-color:var(--accent);color:white}
 .tool-actions button:disabled{opacity:.45}
 #share[hidden]{display:none}
+.diag-note{font-size:.76rem;line-height:1.5;color:var(--muted);margin:10px 0 0}
+.tool-actions .diag-btn{font-size:.78rem;font-weight:600}
+.diag-title{font-size:.82rem;font-weight:700;margin:14px 0 4px}
+
 </style>
 </head>
 <body>
@@ -104,6 +108,14 @@ button{cursor:pointer}
     <button id="save">另存此 PDF</button>
     <button id="share">分享此 PDF</button>
   </div>
+  <section class="tool-section">
+    <div class="diag-title">Android 效能診斷</div>
+    <p class="diag-note">請先匯出／清除舊紀錄，再執行一次轉 JPG 或壓縮。完成後匯出 JSON 診斷報告。報告會記錄各階段耗時、觸控活動時間及裝置環境，不會記錄 PDF 內容。</p>
+    <div class="tool-actions">
+      <button id="diagExport" class="primary diag-btn">匯出診斷報告</button>
+      <button id="diagClear" class="diag-btn">清除診斷紀錄</button>
+    </div>
+  </section>
 </aside>
 <p id="status" hidden></p>
 <script src="lib/pdf-lib.min.js"></script>

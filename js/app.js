@@ -168,7 +168,7 @@ const kb = (n) => n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toF
 async function render(n, dpi, quality) {
   const page = await doc.getPage(n);
   const pt = page.getViewport({ scale: 1 });
-  const scale = Math.min(dpi / 72, 4000 / Math.max(pt.width, pt.height));
+  const scale = dpi;
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(viewport.width); canvas.height = Math.round(viewport.height);
@@ -178,17 +178,20 @@ async function render(n, dpi, quality) {
   canvas.width = canvas.height = 0;
   page.cleanup();
   if (!blob) throw new Error('頁面太大，轉換失敗');
-  return { blob, width: pt.width, height: pt.height };
+  return { blob, width: viewport.width, height: viewport.height };
 }
 
-const base64 = (blob) => new Promise((ok, fail) => {
-  const r = new FileReader();
-  r.onload = () => ok(r.result.split(',')[1]);
-  r.onerror = () => fail(r.error);
-  r.readAsDataURL(blob);
-});
+const base64 = async (blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let result = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    result += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(result);
+};
 
-// App: write to Documents/PDFmini and keep a cache copy for sharing. Browser: download.
+// App: write to Documents/PDFmini and share the document URI directly. Browser: download.
 async function save(blob, path) {
   if (!native) {
     const a = document.createElement('a');
@@ -198,8 +201,13 @@ async function save(blob, path) {
   }
   const data = await base64(blob);
   await native.Filesystem.writeFile({ path: 'PDFmini/' + path, data, directory: 'DOCUMENTS', recursive: true });
-  const { uri } = await native.Filesystem.writeFile({ path, data, directory: 'CACHE', recursive: true });
-  shared.push(uri);
+  if (native.Filesystem.getUri) {
+    const { uri } = await native.Filesystem.getUri({ path: 'PDFmini/' + path, directory: 'DOCUMENTS' });
+    shared.push(uri);
+  } else {
+    const { uri } = await native.Filesystem.writeFile({ path, data, directory: 'CACHE', recursive: true });
+    shared.push(uri);
+  }
 }
 
 async function run(job) {
@@ -214,22 +222,65 @@ async function run(job) {
   lock(false);
 }
 
+$('zipScope').onchange = () => {
+  $('zipPages').hidden = $('zipScope').value !== 'pages';
+};
+
+function currentPageNumber() {
+  const viewerRect = $('viewer').getBoundingClientRect();
+  const centerY = viewerRect.top + viewerRect.height / 2;
+  let nearest = 1;
+  let distance = Infinity;
+  $('pages').querySelectorAll(':scope > div').forEach((box) => {
+    const rect = box.getBoundingClientRect();
+    const d = Math.abs((rect.top + rect.height / 2) - centerY);
+    if (d < distance) {
+      distance = d;
+      nearest = Number(box.dataset.n);
+    }
+  });
+  return nearest;
+}
+
+function parsePageSelection(input, total) {
+  const pages = new Set();
+  for (const part of input.split(',')) {
+    const text = part.trim();
+    if (!text) continue;
+    const range = text.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!range) throw new Error('頁碼格式無效');
+    const start = Number(range[1]);
+    const end = range[2] ? Number(range[2]) : start;
+    if (start < 1 || end > total || end < start) throw new Error(`頁碼需介於 1-${total}`);
+    for (let n = start; n <= end; n++) pages.add(n);
+  }
+  if (!pages.size) throw new Error('請輸入頁碼');
+  return [...pages].sort((a, b) => a - b);
+}
+
+function selectedZipPages() {
+  if ($('zipScope').value === 'all') return Array.from({ length: doc.numPages }, (_, i) => i + 1);
+  if ($('zipScope').value === 'current') return [currentPageNumber()];
+  return parsePageSelection($('zipPages').value, doc.numPages);
+}
+
 $('zip').onclick = () => run(async (stamp) => {
   const folder = `${name}_${stamp}`;
-  for (let i = 1; i <= doc.numPages; i++) {
-    say(`轉換中 ${i} / ${doc.numPages}`);
-    const { blob } = await render(i, 150, .85);
+  const pages = selectedZipPages();
+  for (let index = 0; index < pages.length; index++) {
+    const i = pages[index];
+    say(`轉換中 ${index + 1} / ${pages.length}`);
+    const { blob } = await render(i, 1.5, .85);
     await save(blob, `${folder}/${String(i).padStart(3, '0')}.jpg`);
   }
   say(native ? `已存到 文件/PDFmini/${folder}` : '已下載');
 });
 
 $('shrink').onclick = () => run(async (stamp) => {
-  const [dpi, q] = $('level').value.split(',').map(Number);
   const out = await window.PDFLib.PDFDocument.create();
   for (let i = 1; i <= doc.numPages; i++) {
     say(`壓縮中 ${i} / ${doc.numPages}`);
-    const { blob, width, height } = await render(i, dpi, q);
+    const { blob, width, height } = await render(i, 1.5, .4);
     const img = await out.embedJpg(await blob.arrayBuffer());
     out.addPage([width, height]).drawImage(img, { x: 0, y: 0, width, height });
   }

@@ -16,7 +16,7 @@ function lock(on) {
 async function open(data, fileName) {
   if (busy) return say('處理中，完成後請再開一次檔案。');
   await task?.destroy();
-  doc = null; shared = []; $('share').hidden = true; $('pwform').hidden = true;
+  doc = null; shared = []; near.disconnect(); $('pages').replaceChildren(); $('share').hidden = true; $('pwform').hidden = true;
   lock(false);
   name = fileName.replace(/\.pdf$/i, ''); size = data.length;
   say('開啟中…');
@@ -37,10 +37,41 @@ async function open(data, fileName) {
   try {
     const d = await t.promise;
     if (t !== task) return;
-    doc = d; lock(false);
+    doc = d; lock(false); preview();
     say(`${fileName}\n${doc.numPages} 頁，${kb(size)}`);
   } catch (e) {
     if (t === task) say('無法開啟：' + e.message);
+  }
+}
+
+// Preview: only pages near the screen keep a canvas, so large files stay light.
+const near = new IntersectionObserver((entries) => entries.forEach(async ({ target: box, isIntersecting }) => {
+  box.dataset.on = isIntersecting ? '1' : '';
+  if (!isIntersecting) return box.replaceChildren();
+  if (box.firstChild) return;
+  const canvas = document.createElement('canvas');
+  box.append(canvas);
+  try {
+    const page = await doc.getPage(+box.dataset.n);
+    const pt = page.getViewport({ scale: 1 });
+    const width = box.clientWidth * Math.min(devicePixelRatio * 1.5, 4);
+    const viewport = page.getViewport({ scale: Math.min(width / pt.width, 4000 / pt.height) });
+    if (!box.dataset.on || canvas.parentNode !== box) return;
+    box.style.aspectRatio = `${pt.width} / ${pt.height}`;
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport, background: '#fff' }).promise;
+  } catch (e) {
+    console.warn('preview failed', e);
+  }
+}), { rootMargin: '100% 0px' });
+
+function preview() {
+  for (let n = 1; n <= doc.numPages; n++) {
+    const box = document.createElement('div');
+    box.dataset.n = n;
+    box.style.aspectRatio = '210 / 297';
+    $('pages').append(box);
+    near.observe(box);
   }
 }
 

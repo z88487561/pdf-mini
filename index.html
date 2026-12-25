@@ -10,6 +10,8 @@ h1{font-size:1.3rem}
 button,select,input{font:inherit;padding:12px;width:100%;box-sizing:border-box;margin:6px 0;border-radius:8px}
 button{background:var(--a);color:#fff;border:0}
 button:disabled{opacity:.4}
+#pages div{margin:10px 0;background:#fff;box-shadow:0 0 4px #0006}
+#pages canvas{display:block;width:100%}
 #status{white-space:pre-line;word-break:break-all}
 </style>
 <h1>PDF 小工具</h1>
@@ -20,9 +22,8 @@ button:disabled{opacity:.4}
 </form>
 <label>壓縮程度
   <select id="level">
-    <option value="50,0.3">極限（50 DPI，小字可能模糊）</option>
-    <option value="72,0.4" selected>強（72 DPI）</option>
-    <option value="110,0.55">清楚（110 DPI）</option>
+    <option value="150,0.5">150 DPI（檔案較小）</option>
+    <option value="250,0.55">250 DPI（較清楚）</option>
   </select>
 </label>
 <label><input id="gray" type="checkbox" style="width:auto"> 灰階</label>
@@ -30,6 +31,7 @@ button:disabled{opacity:.4}
 <button id="shrink" disabled>壓縮 PDF</button>
 <button id="share" hidden>分享剛才的結果</button>
 <p id="status">選一個 PDF，或從其他 App 開啟。</p>
+<div id="pages"></div>
 <script src="lib/pdf-lib.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </html>
